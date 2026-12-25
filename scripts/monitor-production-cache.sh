@@ -6,7 +6,7 @@
 echo "🔍 Last.fm MCP Production Cache Monitor"
 echo "======================================="
 
-NAMESPACE_ID="e45edcc5347e4b409169c1d0a9b2ed5d"
+NAMESPACE_ID="ec6391f5cf10492c937eea63d6f8d9e4"  # MCP_SESSIONS in wrangler.toml
 
 # Check total cache entries
 TOTAL_KEYS=$(wrangler kv key list --namespace-id $NAMESPACE_ID | jq length)
@@ -25,7 +25,7 @@ if [ "$TOTAL_KEYS" -eq 0 ]; then
     echo "   • cache:userInfo:username"
     echo ""
     echo "🔧 To trigger caching:"
-    echo "   1. Visit: https://lastfm-mcp-prod.rian-db8.workers.dev/login"
+    echo "   1. Visit: https://lastfm-mcp.gcameron.com/login"
     echo "   2. Use MCP tools: get_recent_tracks, get_top_artists, get_track_info"
     echo "   3. Re-run this script to see cache population"
 else
