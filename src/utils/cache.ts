@@ -1,11 +1,13 @@
 // ABOUTME: Smart caching utility with TTL-based expiration, request deduplication, and KV storage.
 // ABOUTME: Provides optimized cache TTLs per Last.fm endpoint type to reduce API calls.
+import { countCacheHit, countCacheMiss } from './cacheTally'
 import { logFailure } from './errors'
 
 // KVNamespace is available globally in Cloudflare Workers runtime
 declare global {
 	interface KVNamespace {
 		get(key: string): Promise<string | null>
+		get<ExpectedValue = unknown>(key: string, type: 'json'): Promise<ExpectedValue | null>
 		put(key: string, value: string, options?: { expirationTtl?: number }): Promise<void>
 		list(options?: { prefix?: string; limit?: number }): Promise<{ keys: Array<{ name: string }> }>
 		delete(key: string): Promise<void>
@@ -21,7 +23,7 @@ export interface CacheConfig {
 	userLovedTracks: number // 30 minutes
 	userInfo: number // 6 hours
 	userListeningStats: number // 1 hour
-	userRecommendations: number // 24 hours
+	userRecommendations: number // 1 hour
 
 	// Temporal data (changes rarely - historical data)
 	userWeeklyChartList: number // 24 hours
@@ -36,6 +38,7 @@ export interface CacheConfig {
 	artistTopAlbums: number // 24 hours
 	similarArtists: number // 7 days
 	similarTracks: number // 7 days
+	tagTopArtists: number // 7 days
 }
 
 export const DEFAULT_CACHE_CONFIG: CacheConfig = {
@@ -47,7 +50,7 @@ export const DEFAULT_CACHE_CONFIG: CacheConfig = {
 	userLovedTracks: 30 * 60, // 30 minutes in seconds
 	userInfo: 6 * 60 * 60, // 6 hours in seconds
 	userListeningStats: 60 * 60, // 1 hour in seconds
-	userRecommendations: 24 * 60 * 60, // 24 hours in seconds
+	userRecommendations: 60 * 60, // 1 hour in seconds
 
 	// Temporal data (changes rarely - historical data)
 	userWeeklyChartList: 24 * 60 * 60, // 24 hours in seconds
@@ -62,6 +65,7 @@ export const DEFAULT_CACHE_CONFIG: CacheConfig = {
 	artistTopAlbums: 24 * 60 * 60, // 24 hours in seconds
 	similarArtists: 7 * 24 * 60 * 60, // 7 days in seconds
 	similarTracks: 7 * 24 * 60 * 60, // 7 days in seconds
+	tagTopArtists: 7 * 24 * 60 * 60, // 7 days in seconds
 }
 
 export interface CacheEntry<T> {
@@ -69,6 +73,15 @@ export interface CacheEntry<T> {
 	timestamp: number
 	expiresAt: number
 	version: string // For cache versioning/invalidation
+}
+
+export interface GetOrFetchOptions<T> {
+	/** Skip the cache read and fetch fresh data. */
+	forceRefresh?: boolean
+	/** Treat a cached entry older than this many seconds as a miss. */
+	maxAge?: number
+	/** Return false to hand the fetched value back without writing it to KV, e.g. for an incomplete result. */
+	shouldCache?: (value: T) => boolean
 }
 
 export interface PendingRequest {
@@ -164,21 +177,14 @@ export class SmartCache {
 	/**
 	 * Get data with automatic caching and request deduplication
 	 */
-	async getOrFetch<T>(
-		type: keyof CacheConfig,
-		identifier: string,
-		fetcher: () => Promise<T>,
-		options?: {
-			forceRefresh?: boolean
-			maxAge?: number // Override default TTL
-		},
-	): Promise<T> {
+	async getOrFetch<T>(type: keyof CacheConfig, identifier: string, fetcher: () => Promise<T>, options?: GetOrFetchOptions<T>): Promise<T> {
 		const dedupeKey = this.getDedupeKey(type, identifier)
 
 		// Check if there's already a pending request for this data
 		const pending = this.pendingRequests.get(dedupeKey)
 		if (pending) {
 			console.log(`Deduplicating request for ${type}:${identifier}`)
+			countCacheHit()
 			return pending.promise as Promise<T>
 		}
 
@@ -196,17 +202,20 @@ export class SmartCache {
 						if (age > options.maxAge) {
 							// Cache is too old, fetch fresh data
 						} else {
+							countCacheHit()
 							return cached
 						}
 					}
 				} else {
+					countCacheHit()
 					return cached
 				}
 			}
 		}
 
 		// Create new request and add to pending requests
-		const promise = this.fetchAndCache(type, identifier, fetcher)
+		countCacheMiss()
+		const promise = this.fetchAndCache(type, identifier, fetcher, options?.shouldCache)
 		this.pendingRequests.set(dedupeKey, {
 			promise,
 			timestamp: Date.now(),
@@ -228,13 +237,20 @@ export class SmartCache {
 	/**
 	 * Fetch data and cache it
 	 */
-	private async fetchAndCache<T>(type: keyof CacheConfig, identifier: string, fetcher: () => Promise<T>): Promise<T> {
+	private async fetchAndCache<T>(
+		type: keyof CacheConfig,
+		identifier: string,
+		fetcher: () => Promise<T>,
+		shouldCache?: (value: T) => boolean,
+	): Promise<T> {
 		try {
 			console.log(`Fetching fresh data for ${type}:${identifier}`)
 			const data = await fetcher()
 
-			// Cache the fresh data
-			await this.set(type, identifier, data)
+			// Cache the fresh data unless the caller marked it unfit to keep; every waiter still gets it
+			if (!shouldCache || shouldCache(data)) {
+				await this.set(type, identifier, data)
+			}
 
 			return data
 		} catch (error) {
@@ -332,13 +348,20 @@ export const CacheKeys = {
 
 	userListeningStats: (username: string, period?: string) => `${username}:${period || 'overall'}`,
 
-	userRecommendations: (username: string, limit?: number, genre?: string) => `${username}:${limit || 20}:${genre || 'all'}`,
+	// Ranked recommendation candidates per user and genre; the v2 prefix keeps them apart from the old recommendations shape.
+	// A supplied genre sits under `tag:` so the genre "all" can't share the no-genre entry; blank counts as no genre.
+	recommendationCandidates: (username: string, genre?: string) => {
+		const tag = genre?.trim().toLowerCase()
+		return tag ? `v2:${username}:tag:${encodeURIComponent(tag)}` : `v2:${username}:all`
+	},
 
 	// Static music data keys
 	trackInfo: (artist: string, track: string, username?: string) =>
 		`${encodeURIComponent(artist)}:${encodeURIComponent(track)}:${username || 'global'}`,
 
-	artistInfo: (artist: string, username?: string) => `${encodeURIComponent(artist)}:${username || 'global'}`,
+	// Autocorrected lookups get a suffix, so plain keys stay as they were
+	artistInfo: (artist: string, username?: string, autocorrect = false) =>
+		`${encodeURIComponent(artist)}:${username || 'global'}${autocorrect ? ':autocorrect' : ''}`,
 
 	albumInfo: (artist: string, album: string, username?: string) =>
 		`${encodeURIComponent(artist)}:${encodeURIComponent(album)}:${username || 'global'}`,
@@ -351,6 +374,9 @@ export const CacheKeys = {
 
 	similarTracks: (artist: string, track: string, limit?: number) =>
 		`${encodeURIComponent(artist)}:${encodeURIComponent(track)}:${limit || 30}`,
+
+	// Last.fm tags are case-insensitive, so every spelling of a tag shares one entry
+	tagTopArtists: (tag: string, limit: number) => `${encodeURIComponent(tag.trim().toLowerCase())}:${limit}`,
 
 	// Temporal data keys
 	userWeeklyChartList: (username: string) => username,
@@ -374,7 +400,9 @@ export function createLastfmCache(kv?: KVNamespace): SmartCache {
 			async set(): Promise<void> {
 				return
 			},
-			async getOrFetch<T>(_type: keyof CacheConfig, _key: string, fetcher: () => Promise<T>): Promise<T> {
+			async getOrFetch<T>(_type: keyof CacheConfig, _key: string, fetcher: () => Promise<T>, _options?: GetOrFetchOptions<T>): Promise<T> {
+				// Without KV every lookup goes to Last.fm and nothing is stored, so the options have nothing to do
+				countCacheMiss()
 				return fetcher()
 			},
 			async invalidate(): Promise<void> {
@@ -401,7 +429,7 @@ export function createLastfmCache(kv?: KVNamespace): SmartCache {
 		userLovedTracks: 30 * 60, // Loved tracks change occasionally
 		userInfo: 6 * 60 * 60, // User profiles rarely change
 		userListeningStats: 60 * 60, // Stats can be cached for an hour
-		userRecommendations: 24 * 60 * 60, // Recommendations can be cached longer
+		userRecommendations: 60 * 60, // Candidate lists follow the user's listening, so keep them an hour
 
 		// Temporal data is historical and changes very rarely
 		userWeeklyChartList: 24 * 60 * 60, // Chart list rarely changes
@@ -416,5 +444,6 @@ export function createLastfmCache(kv?: KVNamespace): SmartCache {
 		artistTopAlbums: 24 * 60 * 60, // Artist top albums change slowly
 		similarArtists: 7 * 24 * 60 * 60, // Similar artists rarely change
 		similarTracks: 7 * 24 * 60 * 60, // Similar tracks rarely change
+		tagTopArtists: 7 * 24 * 60 * 60, // A tag's top artists shift slowly and are shared by all users
 	})
 }
