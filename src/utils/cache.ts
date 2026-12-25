@@ -1,5 +1,6 @@
 // ABOUTME: Smart caching utility with TTL-based expiration, request deduplication, and KV storage.
 // ABOUTME: Provides optimized cache TTLs per Last.fm endpoint type to reduce API calls.
+import { logFailure } from './errors'
 
 // KVNamespace is available globally in Cloudflare Workers runtime
 declare global {
@@ -237,8 +238,7 @@ export class SmartCache {
 
 			return data
 		} catch (error) {
-			const message = error instanceof Error ? error.message : 'Unknown error'
-			console.error(`Failed to fetch ${type}:${identifier}: ${message}`, error)
+			logFailure(`Failed to fetch ${type}:${identifier}`, error)
 			throw error
 		}
 	}

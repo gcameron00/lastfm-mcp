@@ -1,5 +1,6 @@
 // ABOUTME: Error handling utility for MCP tool callbacks.
 // ABOUTME: Wraps tool errors into user-friendly MCP content responses instead of raw exceptions.
+import { logFailure } from '../../utils/errors'
 
 /**
  * Format an error into a user-friendly MCP tool response.
@@ -7,8 +8,7 @@
  */
 export function toolError(toolName: string, error: unknown): { content: Array<{ type: 'text'; text: string }> } {
 	const message = error instanceof Error ? error.message : 'An unexpected error occurred'
-	// Workers Logs keeps an Error's stack trace but not its message, so log the message as text.
-	console.error(`[TOOL ERROR] ${toolName}: ${message}`, error)
+	logFailure(`[TOOL ERROR] ${toolName}`, error)
 
 	return {
 		content: [

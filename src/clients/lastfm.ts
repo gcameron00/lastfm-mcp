@@ -1,6 +1,7 @@
 // ABOUTME: Last.fm API client for fetching user listening data and public music information.
 // ABOUTME: Wraps all Last.fm API endpoints with typed interfaces and retry-enabled HTTP calls.
 
+import { lastfmApiError } from '../utils/errors'
 import { fetchWithRetry, RetryOptions } from '../utils/retry'
 
 // Last.fm API response interfaces
@@ -447,7 +448,7 @@ export class LastfmClient {
 		const data = (await response.json()) as LastfmApiResponse<T>
 
 		if ('error' in data) {
-			throw new Error(`Last.fm API error ${data.error}: ${data.message}`)
+			throw lastfmApiError(data.error, data.message)
 		}
 
 		return data as T
