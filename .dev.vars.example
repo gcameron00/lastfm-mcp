@@ -3,8 +3,8 @@
 #   cp .dev.vars.example .dev.vars
 #
 # Both come from your Last.fm API account: https://www.last.fm/api/account/create
-# Production uses the same two names via `wrangler secret put ... --env production`
-# (or `npm run setup:prod`). No other secrets are required.
+# The deployed Worker uses the same two names, set with `wrangler secret put` or in
+# the Cloudflare dashboard. No other secrets are required.
 
 LASTFM_API_KEY=
 LASTFM_SHARED_SECRET=

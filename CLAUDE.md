@@ -9,8 +9,7 @@ Cloudflare Worker implementing a Model Context Protocol (MCP) server that connec
 ```bash
 npm run dev              # Local dev server (wrangler dev, port 8787)
 npm run build            # Dry-run deploy to validate build (wrangler deploy --dry-run)
-npm run deploy           # Deploy to staging
-npm run deploy:prod      # Deploy to production
+npm run deploy           # Deploy (Workers Builds does this on every push to main)
 npm run lint             # ESLint (src/**/*.ts)
 npm run format           # Prettier --write
 npm run format:check     # Prettier --check (CI)
@@ -145,6 +144,6 @@ src/
   utils/                # Cache, rate limiting, retry, logging, security, mood mapping
 ```
 
-Single Worker entry point configured in `wrangler.toml`: `main = "src/index-oauth.ts"`. The `[env.production]` block points to the same entry — it only renames the deployed Worker.
+Single Worker entry point configured in `wrangler.toml`: `main = "src/index-oauth.ts"`. There is one environment. Workers Builds deploys `main` and uploads every other branch as a preview version, which uses the same KV namespaces and secrets as the live Worker.
 
 **Key dependencies:** `@modelcontextprotocol/sdk`, `@cloudflare/workers-oauth-provider`, `agents` (Cloudflare Agents SDK), `zod`.

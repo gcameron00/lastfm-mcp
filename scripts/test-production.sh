@@ -7,7 +7,7 @@ set -e
 
 if [ $# -eq 0 ]; then
     echo "Usage: $0 <worker-url>"
-    echo "Example: $0 https://lastfm-mcp-prod.your-subdomain.workers.dev"
+    echo "Example: $0 https://lastfm-mcp.gcameron.com"
     exit 1
 fi
 
@@ -146,7 +146,7 @@ if [ $TESTS_FAILED -eq 0 ]; then
     echo "Next steps:"
     echo "1. Configure Claude Desktop with this server URL"
     echo "2. Test authentication flow by visiting: $WORKER_URL/login"
-    echo "3. Monitor the server using: wrangler tail --env production"
+    echo "3. Monitor the server using: wrangler tail"
     exit 0
 else
     echo ""

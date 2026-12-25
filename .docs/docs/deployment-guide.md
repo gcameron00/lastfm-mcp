@@ -8,96 +8,55 @@ Before deploying to production, ensure you have:
 
 1. **Cloudflare Account** with Workers enabled
 2. **Last.fm Developer Account** with API credentials
-3. **GitHub Repository** with appropriate secrets configured
+3. **GitHub Repository** connected to the Worker through Workers Builds
 4. **Claude Desktop** installed and configured
 
-## Step 1: Configure GitHub Secrets
+## Step 1: Create the KV Namespaces
 
-Set the following secrets in your GitHub repository (Settings → Secrets and variables → Actions):
+Create the three KV namespaces the Worker needs and put their IDs in `wrangler.toml`:
 
-```bash
-CLOUDFLARE_API_TOKEN=your_cloudflare_api_token_here
-CLOUDFLARE_ACCOUNT_ID=your_cloudflare_account_id_here
+```toml
+[[kv_namespaces]]
+binding = "MCP_RL"
+id = "your-rate-limit-namespace-id"
+
+[[kv_namespaces]]
+binding = "MCP_SESSIONS"
+id = "your-sessions-namespace-id"
+
+[[kv_namespaces]]
+binding = "OAUTH_KV"
+id = "your-oauth-namespace-id"
 ```
 
-### Getting Cloudflare Credentials
-
-1. **API Token**: Go to [Cloudflare Dashboard → My Profile → API Tokens](https://dash.cloudflare.com/profile/api-tokens)
-
-   - Click "Create Token"
-   - Use "Custom token" template
-   - Permissions: `Zone:Zone:Read`, `Zone:Zone Settings:Edit`, `Account:Cloudflare Workers:Edit`
-   - Account Resources: Include your account
-   - Zone Resources: Include all zones (or specific zone if preferred)
-
-2. **Account ID**: Found in the right sidebar of any Cloudflare Dashboard page
-
-## Step 2: Set Up Production Environment
-
-Run the production setup script to create KV namespaces and configure secrets:
-
-```bash
-npm run setup:prod
-```
-
-This script will:
-
-1. Create production KV namespaces for logs, rate limiting, and sessions
-2. Prompt you to set the required secrets:
-   - `LASTFM_API_KEY` - Your Last.fm API key
-   - `LASTFM_SHARED_SECRET` - Your Last.fm shared secret
-   - `JWT_SECRET` - A strong random string for JWT signing
-
-### Getting Last.fm Credentials
+## Step 2: Get Last.fm Credentials
 
 1. Go to [Last.fm API Account](https://www.last.fm/api/account/create)
 2. Create a new application or use an existing one
 3. Note down the API Key and Shared Secret
-4. Set the callback URL to: `https://your-worker-domain.workers.dev/callback`
+4. Set the callback URL to: `https://your-worker-domain/callback`
 
-## Step 3: Update Production Configuration
+## Step 3: Set the Secrets
 
-After running the setup script, update `wrangler.toml` with the actual production KV namespace IDs:
-
-```toml
-# Replace the placeholder IDs with actual ones from the setup script output
-[[env.production.kv_namespaces]]
-binding = "MCP_LOGS"
-id = "actual-logs-namespace-id"
-
-[[env.production.kv_namespaces]]
-binding = "MCP_RL"
-id = "actual-rl-namespace-id"
-
-[[env.production.kv_namespaces]]
-binding = "MCP_SESSIONS"
-id = "actual-sessions-namespace-id"
+```bash
+wrangler secret put LASTFM_API_KEY
+wrangler secret put LASTFM_SHARED_SECRET
 ```
 
-## Step 4: Deploy to Production
+Or set them in the Cloudflare dashboard, under the Worker's Settings → Variables and Secrets.
+
+## Step 4: Deploy
 
 ### Automatic Deployment (Recommended)
 
-Push your changes to the `main` branch:
+Connect the repository to the Worker in the Cloudflare dashboard (Settings → Builds). Workers Builds then deploys every push to `main`, and uploads every other branch as a preview version.
 
-```bash
-git add .
-git commit -m "feat: configure production deployment"
-git push origin main
-```
-
-The GitHub Actions workflow will automatically:
-
-1. Run tests and linting
-2. Deploy to production if all checks pass
-3. Comment on the associated PR with deployment status
+A preview version uses the same KV namespaces and secrets as the live Worker.
 
 ### Manual Deployment
 
-Alternatively, deploy manually:
-
 ```bash
-npm run deploy:prod
+npm run deploy
 ```
 
 ## Step 5: Verify Deployment
@@ -180,7 +139,7 @@ Use this checklist to verify your production deployment:
 
 - [ ] Production KV namespaces created and configured
 - [ ] Secrets properly set in Cloudflare Workers
-- [ ] GitHub Actions deployment successful
+- [ ] Workers Builds deployment successful
 - [ ] Worker accessible via HTTPS
 
 ### Authentication
@@ -242,7 +201,7 @@ Use this checklist to verify your production deployment:
 
 ```bash
 # Check worker logs
-wrangler tail --env production
+wrangler tail
 
 # Test MCP protocol directly
 curl -X POST https://your-worker-domain.workers.dev \
@@ -250,10 +209,10 @@ curl -X POST https://your-worker-domain.workers.dev \
   -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"test","version":"1.0"}}}'
 
 # Verify KV namespaces
-wrangler kv:namespace list
+wrangler kv namespace list
 
 # Check secrets
-wrangler secret list --env production
+wrangler secret list
 ```
 
 ## Monitoring
@@ -277,9 +236,9 @@ Monitor your worker in the Cloudflare Dashboard:
 
 Monitor KV usage for:
 
-- Request logs (MCP_LOGS)
 - Rate limiting counters (MCP_RL)
-- User sessions (MCP_SESSIONS)
+- User sessions and cached Last.fm responses (MCP_SESSIONS)
+- OAuth clients and tokens (OAUTH_KV)
 
 ## Maintenance
 

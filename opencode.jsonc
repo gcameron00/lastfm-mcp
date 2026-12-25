@@ -20,7 +20,7 @@
   "mcp": {
     "lastfm": {
       "type": "remote",
-      "url": "https://lastfm-mcp.com/mcp",
+      "url": "https://lastfm-mcp.gcameron.com/mcp",
       "enabled": true
     },
   }
