@@ -237,7 +237,8 @@ export class SmartCache {
 
 			return data
 		} catch (error) {
-			console.error(`Failed to fetch ${type}:${identifier}:`, error)
+			const message = error instanceof Error ? error.message : 'Unknown error'
+			console.error(`Failed to fetch ${type}:${identifier}: ${message}`, error)
 			throw error
 		}
 	}
