@@ -249,7 +249,7 @@ describe('Last.fm MCP Server (OAuth Entry Point)', () => {
 		})
 
 		it('should accept browser requests from the custom domain', async () => {
-			expect((await postWithOrigin('https://lastfm-mcp.com')).status).toBe(200)
+			expect((await postWithOrigin('https://lastfm-mcp.gcameron.com')).status).toBe(200)
 		})
 
 		it('should reject browser requests from an unknown Origin', async () => {
