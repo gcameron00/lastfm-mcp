@@ -325,6 +325,17 @@ describe('SmartCache', () => {
 
 			await expect(cache.getOrFetch('trackInfo', 'test-key', mockFetcher)).rejects.toThrow('Fetch failed')
 		})
+
+		it('should log the reason a fetch failed as text', async () => {
+			// Workers Logs keeps an Error's stack trace but not its message.
+			const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {})
+			const mockFetcher = vi.fn().mockRejectedValue(new Error('Last.fm API error 6: Not found'))
+
+			await expect(cache.getOrFetch('artistInfo', 'test-key', mockFetcher)).rejects.toThrow()
+
+			expect(errorLog.mock.calls[0]?.[0]).toBe('Failed to fetch artistInfo:test-key: Last.fm API error 6: Not found')
+			errorLog.mockRestore()
+		})
 	})
 
 	describe('cache invalidation', () => {

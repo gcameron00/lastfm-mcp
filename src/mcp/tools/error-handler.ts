@@ -7,7 +7,8 @@
  */
 export function toolError(toolName: string, error: unknown): { content: Array<{ type: 'text'; text: string }> } {
 	const message = error instanceof Error ? error.message : 'An unexpected error occurred'
-	console.error(`[TOOL ERROR] ${toolName}:`, error)
+	// Workers Logs keeps an Error's stack trace but not its message, so log the message as text.
+	console.error(`[TOOL ERROR] ${toolName}: ${message}`, error)
 
 	return {
 		content: [
