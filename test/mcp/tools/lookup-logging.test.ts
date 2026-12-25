@@ -29,8 +29,8 @@ describe('logging of failed lookups', () => {
 	})
 
 	/** Call a tool through a real MCP client, with Last.fm answering `reply`. */
-	async function callTool(name: string, args: Record<string, string>, reply: object): Promise<string> {
-		globalThis.fetch = vi.fn().mockResolvedValue(Response.json(reply))
+	async function callTool(name: string, args: Record<string, string>, reply: object | Response): Promise<string> {
+		globalThis.fetch = vi.fn().mockResolvedValue(reply instanceof Response ? reply : Response.json(reply))
 		const { server } = createMcpServer(env, 'https://example.com')
 		const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair()
 		const client = new Client({ name: 'lookup-logging', version: '0.0.0' })
@@ -51,13 +51,15 @@ describe('logging of failed lookups', () => {
 	})
 
 	it.each([
-		['get_album_info', { artist: 'Queen', album: 'No Such Album' }, 'Album not found'],
-		['get_track_info', { artist: 'Queen', track: 'No Such Track' }, 'Track not found'],
-	])('should warn when %s finds nothing', async (tool, args, message) => {
-		await callTool(tool, args, { error: 6, message })
+		// Last.fm answers an unknown album with a 404, but an unknown artist or track with a 200.
+		['get_album_info', { artist: 'Queen', album: 'No Such Album' }, 'Album not found', 404],
+		['get_track_info', { artist: 'Queen', track: 'No Such Track' }, 'Track not found', 200],
+	])('should warn when %s finds nothing', async (tool, args, message, status) => {
+		const text = await callTool(tool, args, Response.json({ error: 6, message }, { status }))
 
 		expect(log.error).not.toHaveBeenCalled()
-		expect(log.warn).toHaveBeenCalled()
+		expect(log.warn.mock.calls.flat()).toContain(`[TOOL ERROR] ${tool}: Last.fm API error 6: ${message}`)
+		expect(text).toContain(message)
 	})
 
 	it.each([
@@ -70,5 +72,24 @@ describe('logging of failed lookups', () => {
 		await callTool('get_artist_info', { artist: 'Queen' }, reply)
 
 		expect(log.error.mock.calls.flat()).toContain(`[TOOL ERROR] get_artist_info: Last.fm API error ${reply.error}: ${reply.message}`)
+	})
+
+	it.each([
+		['an unknown user', 404, { error: 6, message: 'User not found' }],
+		['a rejected API key', 403, { error: 10, message: 'Invalid API key - You must be granted a valid key by last.fm' }],
+	])("should log an error with Last.fm's reason for %s sent as an HTTP error", async (_case, status, reply) => {
+		await callTool('get_artist_info', { artist: 'Queen' }, Response.json(reply, { status }))
+
+		expect(log.error.mock.calls.flat()).toContain(`[TOOL ERROR] get_artist_info: Last.fm API error ${reply.error}: ${reply.message}`)
+	})
+
+	it.each([
+		['a web page', '<html><body>Not Found</body></html>'],
+		['JSON that is not a Last.fm error', '{"status":"missing"}'],
+		['nothing', null],
+	])('should still log an error for a 404 with %s in it', async (_case, body) => {
+		await callTool('get_album_info', { artist: 'Queen', album: 'Jazz' }, new Response(body, { status: 404, statusText: 'Not Found' }))
+
+		expect(log.error.mock.calls.flat()).toContain('[TOOL ERROR] get_album_info: HTTP 404: Not Found')
 	})
 })
