@@ -15,6 +15,9 @@ tests), but where it covers deploys, releases, staging or the usage dashboard, t
   but it is never deployed.
 - **Logging:** `src/utils/errors.ts` and its callers log the reason Last.fm gave, as text. Workers Logs drops an
   Error's message.
+- **Library versions:** the MCP libraries, `agents` and `zod` are newer than the original's. When catching up, keep
+  whichever version is newer.
+- **Request size:** `/mcp` refuses bodies over 128 KB (`src/utils/requestBodyLimit.ts`).
 - **Privacy links** point to the README's Privacy section. Keep that section true when storage or logging changes.
 - No releases, tags or registry publishing from here.
 
