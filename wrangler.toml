@@ -3,6 +3,18 @@ main = "src/index-oauth.ts"
 compatibility_date = "2026-04-01"
 compatibility_flags = ["global_fetch_strictly_public", "nodejs_compat"]
 
+# Landing page and llms.txt sources are imported as strings (src/pages/).
+[[rules]]
+type = "Text"
+globs = ["**/*.html", "**/*.md"]
+fallthrough = true
+
+# Share-card images (src/pages/share/) are imported as ArrayBuffers.
+[[rules]]
+type = "Data"
+globs = ["**/*.png"]
+fallthrough = true
+
 [observability]
 enabled = true
 
@@ -18,6 +30,19 @@ id = "ec6391f5cf10492c937eea63d6f8d9e4"
 binding = "OAUTH_KV"
 id = "7a93c832e6384971805f7f29f34f18c6"
 
+# Per-IP budget for POST /oauth/register (dynamic client registration). A best-effort brake: the Rate Limiting
+# binding counts approximately and per Cloudflare location.
+# `period` must be 10 or 60; REGISTRATION_RATE_LIMIT_PERIOD_SECONDS in src/utils/registrationRateLimit.ts mirrors it.
+[[ratelimits]]
+name = "REGISTRATION_RATE_LIMITER"
+namespace_id = "2001"
+  [ratelimits.simple]
+  limit = 5
+  period = 60
+
+# The original also binds TOOL_EVENTS, for its usage dashboard. It is left out here, so no tool-call events are recorded.
+
 # Secrets (set in the Cloudflare dashboard under Workers & Pages -> lastfm-mcp -> Settings -> Variables and Secrets):
 # - LASTFM_API_KEY
 # - LASTFM_SHARED_SECRET
+# - CONSENT_SECRET (32+ random characters; signs the cookie that remembers which apps a browser approved)

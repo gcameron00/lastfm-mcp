@@ -1,6 +1,6 @@
 {
 	"name": "lastfm-mcp",
-	"version": "2.5.0",
+	"version": "2.9.2",
 	"private": true,
 	"description": "Model Context Protocol server for Last.fm music data integration",
 	"keywords": [
@@ -18,16 +18,21 @@
 		"dev": "wrangler dev --port 8787",
 		"start": "wrangler dev",
 		"test": "vitest",
+		"test:dashboard": "vitest run --config dashboard/vitest.config.mts",
 		"test:multi-user": "node scripts/test-multi-user.js",
 		"cf-typegen": "wrangler types",
-		"lint": "eslint src --ext .ts,.tsx",
+		"lint": "eslint src dashboard/src --ext .ts,.tsx",
 		"format": "prettier --write .",
 		"format:check": "prettier --check .",
-		"build": "wrangler deploy --dry-run --outdir dist"
+		"build": "wrangler deploy --dry-run --outdir dist",
+		"render:share": "node scripts/render-share-images.mjs",
+		"render:readme": "node scripts/render-readme-wave.mjs",
+		"dashboard:dev": "wrangler dev -c dashboard/wrangler.toml",
+		"dashboard:deploy": "wrangler deploy -c dashboard/wrangler.toml"
 	},
 	"devDependencies": {
 		"@cloudflare/vitest-pool-workers": "^0.22.0",
-		"@cloudflare/workers-types": "^4.20250607.0",
+		"@cloudflare/workers-types": "^5.20260815.1",
 		"@modelcontextprotocol/client": "2.0.0",
 		"@types/node": "^22.20.1",
 		"@typescript-eslint/eslint-plugin": "^8.33.1",
@@ -37,12 +42,13 @@
 		"prettier": "^3.5.3",
 		"typescript": "^5.5.2",
 		"vitest": "^4.1.11",
-		"wrangler": "^4.177.0"
+		"wrangler": "4.124.0"
 	},
 	"dependencies": {
-		"@cloudflare/workers-oauth-provider": "^0.10.3",
+		"@cloudflare/workers-oauth-provider": "^1.2.4",
 		"@modelcontextprotocol/server": "2.0.0",
 		"agents": "^0.21.0",
+		"jose": "6.2.10",
 		"zod": "^4.1.13"
 	}
 }

@@ -2,9 +2,12 @@
 #
 #   cp .dev.vars.example .dev.vars
 #
-# Both come from your Last.fm API account: https://www.last.fm/api/account/create
-# The deployed Worker uses the same two names, set with `wrangler secret put` or in
+# The Last.fm values come from your Last.fm API account: https://www.last.fm/api/account/create
+# CONSENT_SECRET signs the remembered-consent cookie: any random string of 32+ characters
+# (e.g. `openssl rand -base64 32`).
+# The deployed Worker uses the same three names, set with `wrangler secret put` or in
 # the Cloudflare dashboard. No other secrets are required.
 
 LASTFM_API_KEY=
 LASTFM_SHARED_SECRET=
+CONSENT_SECRET=

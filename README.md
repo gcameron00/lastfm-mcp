@@ -1,36 +1,30 @@
+![Five coloured bands that swell and narrow, like a stacked chart of listening over time](.github/assets/wave.svg)
+
 # Last.fm MCP Server
 
 A [Model Context Protocol](https://modelcontextprotocol.io/) (MCP) server for Last.fm. Gives AI assistants access to your listening history, music discovery, and detailed track/artist/album information.
 
-Runs on Cloudflare Workers with OAuth 2.0 authentication. Public tools (track info, artist info, similar artists) work without signing in -- connect your Last.fm account to access personal listening data.
+This is a personal copy of [rianvdm/lastfm-mcp](https://github.com/rianvdm/lastfm-mcp) by Rian van der Merwe, running at [lastfm-mcp.gcameron.com](https://lastfm-mcp.gcameron.com). To use the original, go to [lastfm-mcp.com](https://lastfm-mcp.com).
+
+Runs on Cloudflare Workers. Your MCP client signs you in with OAuth the first time it connects, and after that every tool is available, from track and artist lookups to your own listening history.
 
 ## Quick start
 
+[lastfm-mcp.gcameron.com](https://lastfm-mcp.gcameron.com) has setup steps for each app, including ChatGPT, Codex, Cursor, Devin Desktop (formerly Windsurf) and OpenCode. If an AI agent is setting it up for you, point it at [lastfm-mcp.gcameron.com/llms.txt](https://lastfm-mcp.gcameron.com/llms.txt).
+
 ### Claude.ai / Claude Desktop
 
-1. Open **Settings** -> **Connectors** -> **Add Custom Connector**
-2. Enter `https://lastfm-mcp.gcameron.com/mcp`
-3. Sign in to Last.fm when prompted
+1. Go to **Customize** -> **Connectors**
+2. Click **Add**, then **Add custom connector**. Name it Last.fm, enter `https://lastfm-mcp.gcameron.com/mcp` and click **Continue**
+3. Leave the sign-in settings as they are, click **Add**, then **Connect**, and sign in to Last.fm
 
 ### Claude Code
 
 ```bash
-claude mcp add --transport http lastfm "https://lastfm-mcp.gcameron.com/mcp"
+claude mcp add --scope user --transport http lastfm "https://lastfm-mcp.gcameron.com/mcp"
 ```
 
-### Windsurf
-
-Add to `~/.codeium/windsurf/mcp_config.json`:
-
-```json
-{
-  "mcpServers": {
-    "lastfm": {
-      "serverUrl": "https://lastfm-mcp.gcameron.com/mcp"
-    }
-  }
-}
-```
+Then start Claude Code, run `/mcp`, choose **lastfm**, then **Authenticate**, and sign in to Last.fm in your browser.
 
 ### Other MCP clients
 
@@ -38,12 +32,12 @@ For clients that don't support remote servers directly (Continue.dev, Zed, etc.)
 
 ```json
 {
-  "mcpServers": {
-    "lastfm": {
-      "command": "npx",
-      "args": ["-y", "mcp-remote", "https://lastfm-mcp.gcameron.com/mcp"]
-    }
-  }
+	"mcpServers": {
+		"lastfm": {
+			"command": "npx",
+			"args": ["-y", "mcp-remote", "https://lastfm-mcp.gcameron.com/mcp"]
+		}
+	}
 }
 ```
 
@@ -55,47 +49,59 @@ npx @modelcontextprotocol/inspector https://lastfm-mcp.gcameron.com/mcp
 
 ## Authentication
 
-The server uses OAuth 2.0. When you connect from a supported client, your browser opens to Last.fm to authorize access. Tokens persist across sessions.
+The server uses OAuth 2.0. The first time your client connects, your browser opens a short page on lastfm-mcp.gcameron.com that names the app asking for access and the address that access will go to. Approve it, then sign in to Last.fm. That browser remembers the approval for a year, so reconnecting the same app skips the page.
 
-Public tools work without signing in. You only need to connect your account for personal listening data.
+Access is read-only: the server can read your listening history and profile, but it can't scrobble or change anything. Sign-ins expire after 30 days, and your client then asks you to sign in again.
+
+## Privacy
+
+What this copy of the server keeps, all of it on Cloudflare:
+
+- **Your sign-in:** your Last.fm username, and the session key Last.fm issues (encrypted), for up to 30 days. The server never sees your Last.fm password.
+- **Last.fm responses:** including your listening history, cached for between 5 minutes and 7 days so repeated questions don't call Last.fm again.
+- **Your IP address:** in a counter that limits requests, for about a minute.
+- **Logs:** request details, errors and your Last.fm username, kept for up to 7 days to find faults.
+
+It records no usage statistics and shares nothing with anyone except the requests it makes to Last.fm. You can remove its access at any time in your [Last.fm application settings](https://www.last.fm/settings/applications).
 
 ## Available tools
 
-### Public tools
+### Lookups and diagnostics
 
-| Tool | Description |
-| ---- | ----------- |
-| `get_track_info` | Detailed information about a track |
-| `get_artist_info` | Artist information and bio |
-| `get_album_info` | Album details and track listing |
+| Tool                    | Description                             |
+| ----------------------- | --------------------------------------- |
+| `get_track_info`        | Detailed information about a track      |
+| `get_artist_info`       | Artist information and bio              |
+| `get_album_info`        | Album details and track listing         |
 | `get_artist_top_tracks` | An artist's globally most-played tracks |
 | `get_artist_top_albums` | An artist's globally most-played albums |
-| `get_similar_artists` | Artists similar to a given artist |
-| `get_similar_tracks` | Tracks similar to a given track |
-| `ping` | Test connectivity |
-| `server_info` | Server status and capabilities |
-| `lastfm_auth_status` | Check authentication status |
+| `get_similar_artists`   | Artists similar to a given artist       |
+| `get_similar_tracks`    | Tracks similar to a given track         |
+| `ping`                  | Test connectivity                       |
+| `server_info`           | Server status and capabilities          |
+| `lastfm_auth_status`    | Check authentication status             |
 
-### Personal tools (requires sign-in)
+### Your listening data
 
-| Tool | Description |
-| ---- | ----------- |
-| `get_recent_tracks` | Recent listening history (paginated) |
-| `get_top_artists` | Top artists by time period |
-| `get_top_albums` | Top albums by time period |
-| `get_top_tracks` | Top tracks by time period |
-| `get_loved_tracks` | Loved/favorited tracks |
-| `get_user_info` | Last.fm profile information |
-| `get_listening_stats` | Listening statistics |
-| `get_music_recommendations` | Personalized recommendations |
+| Tool                        | Description                                                          |
+| --------------------------- | -------------------------------------------------------------------- |
+| `get_recent_tracks`         | Recent listening history (paginated)                                 |
+| `get_top_artists`           | Top artists by time period                                           |
+| `get_top_albums`            | Top albums by time period                                            |
+| `get_top_tracks`            | Top tracks by time period                                            |
+| `get_loved_tracks`          | Loved/favorited tracks                                               |
+| `get_user_info`             | Last.fm profile information                                          |
+| `get_listening_stats`       | Listening statistics                                                 |
+| `get_music_recommendations` | New-to-you artists, with the reason for each pick and starter tracks |
 
-### Temporal queries (requires sign-in)
+### Your listening history over time
 
-| Tool | Description |
-| ---- | ----------- |
-| `get_weekly_chart_list` | Available historical time periods |
-| `get_weekly_artist_chart` | Artist charts for a specific time period |
-| `get_weekly_track_chart` | Track charts for a specific time period |
+| Tool                      | Description                                                           |
+| ------------------------- | --------------------------------------------------------------------- |
+| `get_weekly_chart_list`   | Available historical time periods                                     |
+| `get_weekly_artist_chart` | Artist charts for a specific time period                              |
+| `get_weekly_track_chart`  | Track charts for a specific time period                               |
+| `get_artist_history`      | First play, last play, total plays, and plays per year for one artist |
 
 Good for questions like "when did I start listening to Led Zeppelin?" or "what was I into last March?"
 
@@ -118,20 +124,20 @@ lastfm://track/{artist}/{track}/similar  # Similar tracks
 
 ## Prompts
 
-| Prompt | Description | Arguments |
-| ------ | ----------- | --------- |
-| `listening_insights` | Analyze listening habits and patterns | `username`, `period?` |
-| `music_discovery` | Discover music based on listening history | `username`, `genre?` |
-| `track_analysis` | Detailed analysis of a track | `artist`, `track` |
-| `album_analysis` | Detailed analysis of an album | `artist`, `album` |
-| `artist_analysis` | Detailed analysis of an artist | `artist` |
-| `listening_habits` | Summarize listening habits | `username`, `timeframe?` |
+| Prompt               | Description                               | Arguments                |
+| -------------------- | ----------------------------------------- | ------------------------ |
+| `listening_insights` | Analyze listening habits and patterns     | `username`, `period?`    |
+| `music_discovery`    | Discover music based on listening history | `genre?`                 |
+| `track_analysis`     | Detailed analysis of a track              | `artist`, `track`        |
+| `album_analysis`     | Detailed analysis of an album             | `artist`, `album`        |
+| `artist_analysis`    | Detailed analysis of an artist            | `artist`                 |
+| `listening_habits`   | Summarize listening habits                | `username`, `timeframe?` |
 
 ## Development
 
 ### Prerequisites
 
-- Node.js 20 or newer (CI runs 20)
+- Node.js 22 (see `.nvmrc`; CI runs 22)
 - Cloudflare Workers account
 - Last.fm API key ([create one here](https://www.last.fm/api/account/create))
 
@@ -148,6 +154,7 @@ Create `.dev.vars` (or copy `.dev.vars.example`):
 ```
 LASTFM_API_KEY=your_api_key
 LASTFM_SHARED_SECRET=your_shared_secret
+CONSENT_SECRET=any_random_string_of_32_or_more_characters
 ```
 
 ```bash
@@ -162,14 +169,17 @@ npx @modelcontextprotocol/inspector http://localhost:8787/mcp
 
 ### Deployment
 
-Create the three KV namespaces this Worker needs (`MCP_RL`, `MCP_SESSIONS`, `OAUTH_KV`) in your Cloudflare account and put their IDs in `wrangler.toml`, then set secrets:
+This copy has one environment. Create the three KV namespaces the Worker needs (`MCP_RL`, `MCP_SESSIONS`, `OAUTH_KV`) in your Cloudflare account and put their IDs in `wrangler.toml`, then set the secrets:
 
 ```bash
-wrangler secret put LASTFM_API_KEY
-wrangler secret put LASTFM_SHARED_SECRET
+npx wrangler secret put LASTFM_API_KEY
+npx wrangler secret put LASTFM_SHARED_SECRET
+openssl rand -base64 32 | npx wrangler secret put CONSENT_SECRET
 ```
 
-Deploy:
+`CONSENT_SECRET` signs the cookie that remembers which apps a browser approved. Rotating it shows the consent page again to everyone; if it's missing or shorter than 32 characters, approvals aren't remembered, but sign-ins still work.
+
+Cloudflare Workers Builds deploys every push to `main`. To deploy by hand:
 
 ```bash
 npm run deploy
@@ -194,17 +204,18 @@ npm run build     # wrangler deploy --dry-run: catches type and binding errors
 
 ### Endpoints
 
-| Endpoint | Purpose |
-| -------- | ------- |
-| `/mcp` | MCP JSON-RPC endpoint (rate-limited per IP) |
-| `/authorize` | OAuth 2.0 authorization |
-| `/oauth/token` | OAuth 2.0 token exchange |
-| `/oauth/register` | OAuth 2.0 dynamic client registration |
-| `/.well-known/oauth-authorization-server` | OAuth server metadata |
-| `/.well-known/oauth-protected-resource` | OAuth resource metadata |
-| `/.well-known/mcp.json` | MCP server card (name, version, transport) |
-| `/health` | Health check |
-| `/` | Landing page |
+| Endpoint                                  | Purpose                                     |
+| ----------------------------------------- | ------------------------------------------- |
+| `/mcp`                                    | MCP JSON-RPC endpoint (rate-limited per IP) |
+| `/authorize`                              | OAuth 2.0 authorization                     |
+| `/oauth/token`                            | OAuth 2.0 token exchange                    |
+| `/oauth/register`                         | OAuth 2.0 dynamic client registration       |
+| `/.well-known/oauth-authorization-server` | OAuth server metadata                       |
+| `/.well-known/oauth-protected-resource`   | OAuth resource metadata                     |
+| `/.well-known/mcp.json`                   | MCP server card (name, version, transport)  |
+| `/llms.txt`                               | Setup instructions for AI agents            |
+| `/health`                                 | Health check                                |
+| `/`                                       | Landing page                                |
 
 ## Contributing
 
@@ -215,4 +226,4 @@ npm run build     # wrangler deploy --dry-run: catches type and binding errors
 
 ## License
 
-MIT
+MIT. Built on the [Last.fm API](https://www.last.fm/api). Last.fm MCP is an independent, unofficial integration that isn't affiliated with or endorsed by Last.fm.

@@ -2,6 +2,11 @@
 // ABOUTME: Wraps tool errors into user-friendly MCP content responses instead of raw exceptions.
 import { logFailure } from '../../utils/errors'
 
+/** The opening of every toolError text; isToolErrorText matches on it. */
+function errorPrefix(toolName: string): string {
+	return `Error in ${toolName}: `
+}
+
 /**
  * Format an error into a user-friendly MCP tool response.
  * Returns a content array suitable for use as a tool result.
@@ -14,8 +19,13 @@ export function toolError(toolName: string, error: unknown): { content: Array<{ 
 		content: [
 			{
 				type: 'text' as const,
-				text: `Error in ${toolName}: ${message}\n\nPlease try again. If the issue persists, the Last.fm API may be temporarily unavailable.`,
+				text: `${errorPrefix(toolName)}${message}\n\nPlease try again. If the issue persists, the Last.fm API may be temporarily unavailable.`,
 			},
 		],
 	}
+}
+
+/** True when `text` is the message toolError builds for `toolName`. */
+export function isToolErrorText(toolName: string, text: string): boolean {
+	return text.startsWith(errorPrefix(toolName))
 }
