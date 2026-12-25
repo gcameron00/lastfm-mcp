@@ -16,6 +16,7 @@ import shareCard from './pages/share/og.png'
 import type { Env } from './types/env'
 import { httpsRedirect } from './utils/httpsRedirect'
 import { buildRateLimitResponse, checkRateLimit, rateLimitKeyFromRequest } from './utils/rateLimit'
+import { MCP_MAX_BODY_BYTES, buildBodyTooLargeResponse, limitRequestBody } from './utils/requestBodyLimit'
 import { allowClientRegistration, buildRegistrationRateLimitResponse } from './utils/registrationRateLimit'
 
 /**
@@ -38,7 +39,10 @@ const MCP_HANDLER_OPTIONS: CreateMcpHandlerOptions = {
  * Serves MCP requests that carry a valid OAuth access token
  */
 const mcpApiHandler = {
-	async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+	async fetch(incoming: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+		const request = await limitRequestBody(incoming, MCP_MAX_BODY_BYTES)
+		if (!request) return buildBodyTooLargeResponse(MCP_MAX_BODY_BYTES)
+
 		// workers-oauth-provider sets ctx.auth next to ctx.props. Only the client ID is read: it labels tool-call events,
 		// which carry no user identifier. The write runs in waitUntil and recordToolEvent never rejects, so recording
 		// can't fail or delay a tool call.
