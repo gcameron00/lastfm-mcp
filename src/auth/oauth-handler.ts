@@ -1,5 +1,6 @@
 // ABOUTME: OAuth handler integrating Last.fm authentication with the MCP OAuth 2.1 flow.
 // ABOUTME: Handles /authorize, /lastfm-callback, /login, /callback, and OAuth discovery endpoints.
+import { AuthorizationError } from '@cloudflare/workers-oauth-provider'
 import type { AuthRequest, OAuthHelpers } from '@cloudflare/workers-oauth-provider'
 import type { ExecutionContext } from '@cloudflare/workers-types'
 
@@ -111,6 +112,13 @@ async function handleAuthorize(request: Request, env: OAuthEnv): Promise<Respons
 		// Redirect to Last.fm
 		return Response.redirect(lastfmAuthUrl, 302)
 	} catch (error) {
+		// The request itself is at fault (missing or invalid parameters), so this
+		// is a 400. Bots open /authorize with no parameters all the time.
+		if (error instanceof AuthorizationError) {
+			console.warn(`[OAUTH] Rejected authorize request: ${error.message}`)
+			return new Response(`Authorization error: ${error.message}`, { status: 400 })
+		}
+
 		console.error('[OAUTH] Error in authorize:', error)
 		return new Response(`Authorization error: ${error instanceof Error ? error.message : 'Unknown error'}`, {
 			status: 500,
