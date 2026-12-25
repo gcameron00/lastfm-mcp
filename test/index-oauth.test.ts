@@ -2,7 +2,7 @@
 // ABOUTME: Covers unauthenticated 401 routing, session-based auth, OAuth routing, and regression for copy-paste URL bug.
 import { env, createExecutionContext, waitOnExecutionContext } from 'cloudflare:test'
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
-import { describe, it, expect } from 'vitest'
+import { afterEach, describe, it, expect, vi } from 'vitest'
 import worker from '../src/index-oauth'
 
 describe('Last.fm MCP Server (OAuth Entry Point)', () => {
@@ -436,6 +436,49 @@ describe('Last.fm MCP Server (OAuth Entry Point)', () => {
 
 			const body = await response.clone().text()
 			expect(body).not.toContain('/login?session_id=')
+		})
+	})
+
+	describe('/authorize - requests that cannot be authorized', () => {
+		afterEach(() => {
+			vi.restoreAllMocks()
+		})
+
+		async function getAuthorize(query: string, testEnv: typeof env = env): Promise<Response> {
+			const ctx = createExecutionContext()
+			const response = await worker.fetch(new Request(`https://lastfm-mcp.com/authorize${query}`), testEnv, ctx)
+			await waitOnExecutionContext(ctx)
+			return response
+		}
+
+		it('should return 400 and log no error when the parameters are missing', async () => {
+			const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+			const response = await getAuthorize('')
+
+			expect(response.status).toBe(400)
+			expect(await response.text()).toBe('Authorization error: client_id is required')
+			expect(errorLog).not.toHaveBeenCalled()
+		})
+
+		it('should return 400 when the client is unknown', async () => {
+			const response = await getAuthorize('?client_id=no-such-client&response_type=code&redirect_uri=http://localhost:3000/callback')
+
+			expect(response.status).toBe(400)
+		})
+
+		it('should still return 500 when something unexpected fails', async () => {
+			const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {})
+			const brokenKv = { get: () => Promise.reject(new Error('KV unavailable')) } as unknown as KVNamespace
+
+			// The provider caches its helpers on env, bound to the working KV: leave them out.
+			const brokenEnv = { ...env, OAUTH_KV: brokenKv, OAUTH_PROVIDER: undefined } as unknown as typeof env
+
+			const response = await getAuthorize('?client_id=any-client', brokenEnv)
+
+			expect(response.status).toBe(500)
+			expect(await response.text()).toBe('Authorization error: KV unavailable')
+			expect(errorLog).toHaveBeenCalled()
 		})
 	})
 
