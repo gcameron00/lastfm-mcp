@@ -1,5 +1,6 @@
 // ABOUTME: Retry utility with exponential backoff and jitter for resilient API calls.
 // ABOUTME: Handles transient failures like rate limits (429) and server errors (5xx).
+import { ResponseError } from './errors'
 
 export interface RetryOptions {
 	maxRetries?: number
@@ -150,16 +151,6 @@ export async function withRetry<T>(fn: () => Promise<T>, options: RetryOptions =
 		success: false,
 		error: lastError || new Error('Max retries exceeded'),
 		attempts: maxRetries + 1,
-	}
-}
-
-/**
- * Custom error class to preserve response information
- */
-class ResponseError extends Error {
-	constructor(public response: Response) {
-		super(`HTTP ${response.status}: ${response.statusText}`)
-		this.name = 'ResponseError'
 	}
 }
 

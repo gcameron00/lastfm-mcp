@@ -1,5 +1,15 @@
-// ABOUTME: Shared error type and logging for failed Last.fm lookups.
+// ABOUTME: Shared error types and logging for failed requests to Last.fm.
 // ABOUTME: Logs a name Last.fm does not know as a warning, so that errors in the log mean something is wrong.
+
+/**
+ * An HTTP error status, with the response it came in.
+ */
+export class ResponseError extends Error {
+	constructor(public response: Response) {
+		super(`HTTP ${response.status}: ${response.statusText}`)
+		this.name = 'ResponseError'
+	}
+}
 
 /**
  * Last.fm does not know the artist, album or track that was asked for.
@@ -21,6 +31,25 @@ export function lastfmApiError(code: number, reason: string): Error {
 	const message = `Last.fm API error ${code}: ${reason}`
 	const isUnknownName = code === 6 && /\b(artist|album|track)\b.*\bnot (be )?found\b/i.test(reason)
 	return isUnknownName ? new LastfmNotFoundError(message) : new Error(message)
+}
+
+/**
+ * Last.fm sends some of its error replies with an HTTP error status, such as a
+ * 404 for an unknown album. Use the reason in the reply when there is one, and
+ * otherwise keep the error as it is.
+ */
+export async function withLastfmReason(error: unknown): Promise<unknown> {
+	if (!(error instanceof ResponseError)) return error
+
+	try {
+		const reply = (await error.response.json()) as { error?: unknown; message?: unknown } | null
+		if (typeof reply?.error === 'number' && typeof reply.message === 'string') {
+			return lastfmApiError(reply.error, reply.message)
+		}
+	} catch {
+		// Not a reply from the API: a web page, say, or nothing at all.
+	}
+	return error
 }
 
 /**
